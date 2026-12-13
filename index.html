@@ -332,7 +332,8 @@
       <div class="panel-head">
         <span class="badge">상대방 (듣고 한국어로 보기)</span>
         <select id="partnerLang" aria-label="상대방 언어">
-          <option value="en" selected>🇺🇸 영어</option>
+          <option value="en-sg" selected>🌏 발리/동남아 영어</option>
+          <option value="en">🇺🇸 미국 영어</option>
           <option value="id">🇮🇩 인도네시아어</option>
         </select>
       </div>
@@ -397,7 +398,8 @@
   </div>
 
   <script>
-    const SPEECH_LANG = { ko: "ko-KR", en: "en-US", id: "id-ID" };
+    const SPEECH_LANG = { ko: "ko-KR", en: "en-US", "en-sg": "en-SG", id: "id-ID" };
+    const TRANS_LANG = { ko: "ko", en: "en", "en-sg": "en", id: "id" };
 
     const partnerPanel = document.getElementById("partnerPanel");
     const partnerLang = document.getElementById("partnerLang");
@@ -566,30 +568,32 @@
       const clean = (text || "").trim();
       if (!clean) return;
       const isMe = fromWho === "me";
-      const sl = isMe ? meLang.value : partnerLang.value;
-      const tl = isMe ? partnerLang.value : meLang.value;
+      const rawSl = isMe ? meLang.value : partnerLang.value;
+      const rawTl = isMe ? partnerLang.value : meLang.value;
+      const sl = TRANS_LANG[rawSl] || rawSl;
+      const tl = TRANS_LANG[rawTl] || rawTl;
 
       setStatus("번역 중...");
       try {
         const translated = await translate(clean, sl, tl);
         if (isMe) {
-          partnerLast = { text: translated, lang: tl };
+          partnerLast = { text: translated, lang: rawTl };
           partnerMain.textContent = translated;
           partnerMain.classList.remove("empty");
           partnerSub.textContent = clean;
           partnerSub.classList.remove("hidden");
           partnerActions.classList.remove("hidden");
-          addHistory("me", clean, translated, sl, tl);
-          if (autoSpeakPartner) speakText(translated, tl);
+          addHistory("me", clean, translated, rawSl, rawTl);
+          if (autoSpeakPartner) speakText(translated, rawTl);
           setStatus("번역 완료");
         } else {
-          meLast = { text: translated, lang: tl };
+          meLast = { text: translated, lang: rawTl };
           meMain.textContent = translated;
           meMain.classList.remove("empty");
           meSub.textContent = clean;
           meSub.classList.remove("hidden");
           meActions.classList.remove("hidden");
-          addHistory("partner", clean, translated, sl, tl);
+          addHistory("partner", clean, translated, rawSl, rawTl);
           setStatus("상대방 말 번역 완료 — 이제 아래 버튼으로 답하세요");
         }
       } catch (err) {
@@ -641,7 +645,8 @@
       const lang = side === "me" ? meLang.value : partnerLang.value;
       rec.lang = SPEECH_LANG[lang] || "en-US";
       rec.interimResults = true;
-      rec.continuous = false;
+      rec.continuous = true;
+      rec.maxAlternatives = 3;
 
       let finalText = "";
       let interimText = "";
@@ -649,7 +654,7 @@
 
       const finishNow = () => {
         if (handled) return;
-        const spoken = (finalText || interimText).trim();
+        const spoken = (finalText + " " + interimText).trim();
         if (!spoken) return;
         handled = true;
         const finishedSide = side;
@@ -662,40 +667,36 @@
 
       const btn = side === "me" ? meMic : partnerMic;
       btn.classList.add("listening");
-      btn.textContent = "🔴 듣는 중... (누르면 바로 번역)";
-      setStatus(side === "me" ? "한국어로 말씀하세요..." : "상대방이 말하는 중...");
+      btn.textContent = "🔴 듣는 중... (말 끝나면 누르기)";
+      setStatus(side === "me" ? "한국어로 끝까지 말씀하신 뒤 버튼을 누르세요" : "상대방 말 다 끝나면 버튼을 누르세요");
 
       rec.onresult = (event) => {
         interimText = "";
-        let gotFinal = false;
-        for (let i = event.resultIndex; i < event.results.length; i++) {
+        let rebuiltFinal = "";
+        for (let i = 0; i < event.results.length; i++) {
           const t = event.results[i][0].transcript;
           if (event.results[i].isFinal) {
-            finalText += t + " ";
-            gotFinal = true;
+            rebuiltFinal += t + " ";
           } else {
             interimText += t;
           }
         }
+        finalText = rebuiltFinal;
         const preview = (finalText + interimText).trim();
         if (preview) {
           if (side === "me") {
-            partnerSub.textContent = "듣는 중: " + preview;
+            partnerSub.textContent = "인식 중: " + preview;
             partnerSub.classList.remove("hidden");
           } else {
-            meSub.textContent = "듣는 중: " + preview;
+            meSub.textContent = "인식 중: " + preview;
             meSub.classList.remove("hidden");
           }
-        }
-        if (gotFinal && finalText.trim()) {
-          finishNow();
-          return;
         }
         if (silenceTimer) clearTimeout(silenceTimer);
         if (preview) {
           silenceTimer = setTimeout(() => {
             finishNow();
-          }, 1100);
+          }, 2200);
         }
       };
 
@@ -713,7 +714,7 @@
 
       rec.onend = () => {
         if (!handled) {
-          const spoken = (finalText || interimText).trim();
+          const spoken = (finalText + " " + interimText).trim();
           stopListening(true);
           if (spoken) {
             handled = true;
