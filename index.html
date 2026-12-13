@@ -254,6 +254,65 @@
       color: var(--rec);
       font-weight: 600;
     }
+    .history-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .history-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--muted);
+    }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .history-empty {
+      font-size: 12.5px;
+      color: var(--muted);
+      text-align: center;
+      padding: 8px 0;
+    }
+    .h-item {
+      border-radius: 12px;
+      padding: 9px 11px;
+      background: var(--surface-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .h-item.partner {
+      background: var(--partner-bg);
+    }
+    .h-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .h-main {
+      font-size: 14.5px;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+    .h-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -325,6 +384,16 @@
         <button id="meSend" class="send-btn" type="button">번역</button>
       </div>
     </section>
+
+    <section class="history-box">
+      <div class="history-head">
+        <span>💬 대화 기록 (누르면 다시 읽기)</span>
+        <span id="historyCount">0건</span>
+      </div>
+      <div id="historyList" class="history-list">
+        <div class="history-empty">아직 대화 기록이 없습니다</div>
+      </div>
+    </section>
   </div>
 
   <script>
@@ -353,6 +422,67 @@
     const autoSpeakBtn = document.getElementById("autoSpeakBtn");
     const clearBtn = document.getElementById("clearBtn");
     const statusBar = document.getElementById("statusBar");
+    const historyList = document.getElementById("historyList");
+    const historyCount = document.getElementById("historyCount");
+
+    const HISTORY_KEY = "bali_talk_history_v1";
+    let historyItems = [];
+    try {
+      historyItems = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+      if (!Array.isArray(historyItems)) historyItems = [];
+    } catch (e) { historyItems = []; }
+
+    function saveHistory() {
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyItems.slice(0, 100))); } catch (e) {}
+    }
+
+    function renderHistory() {
+      historyCount.textContent = historyItems.length + "건";
+      if (!historyItems.length) {
+        historyList.innerHTML = '<div class="history-empty">아직 대화 기록이 없습니다</div>';
+        return;
+      }
+      historyList.innerHTML = "";
+      historyItems.forEach((item) => {
+        const div = document.createElement("div");
+        div.className = "h-item " + (item.who === "partner" ? "partner" : "me");
+        const meta = document.createElement("div");
+        meta.className = "h-meta";
+        const whoLabel = document.createElement("span");
+        whoLabel.textContent = item.who === "partner" ? "상대방 → 나" : "나 → 상대방";
+        const timeEl = document.createElement("span");
+        timeEl.textContent = item.time || "";
+        meta.append(whoLabel, timeEl);
+
+        const mainEl = document.createElement("div");
+        mainEl.className = "h-main";
+        mainEl.textContent = item.who === "partner" ? item.translated : item.translated;
+
+        const subEl = document.createElement("div");
+        subEl.className = "h-sub";
+        subEl.textContent = item.original;
+
+        div.append(meta, mainEl, subEl);
+        div.addEventListener("click", () => {
+          const speakTarget = item.who === "partner" ? item.original : item.translated;
+          const speakLang = item.who === "partner" ? item.sl : item.tl;
+          speakText(speakTarget, speakLang);
+        });
+        historyList.appendChild(div);
+      });
+    }
+
+    function addHistory(who, original, translated, sl, tl) {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      historyItems.unshift({ who, original, translated, sl, tl, time: `${hh}:${mm}` });
+      if (historyItems.length > 100) historyItems.length = 100;
+      saveHistory();
+      renderHistory();
+    }
+
+    renderHistory();
 
     let isFlipped = false;
     let autoSpeakPartner = true;
@@ -389,7 +519,10 @@
       meSub.classList.add("hidden");
       meActions.classList.add("hidden");
       meInput.value = "";
-      setStatus("화면을 비웠습니다");
+      historyItems = [];
+      saveHistory();
+      renderHistory();
+      setStatus("화면과 기록을 비웠습니다");
     });
 
     function speakText(text, lang) {
@@ -405,6 +538,18 @@
 
     async function translate(text, sl, tl) {
       if (sl === tl) return text;
+      try {
+        const gUrl = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
+        const gRes = await fetch(gUrl);
+        if (gRes.ok) {
+          const gData = await gRes.json();
+          const gOut = Array.isArray(gData)
+            ? (typeof gData[0] === "string" ? gData[0] : (Array.isArray(gData[0]) ? gData[0][0] : ""))
+            : "";
+          if (gOut && gOut.trim()) return gOut.trim();
+        }
+      } catch (e) {}
+
       const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(sl + "|" + tl)}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error("번역 서버 응답 오류");
@@ -434,6 +579,7 @@
           partnerSub.textContent = clean;
           partnerSub.classList.remove("hidden");
           partnerActions.classList.remove("hidden");
+          addHistory("me", clean, translated, sl, tl);
           if (autoSpeakPartner) speakText(translated, tl);
           setStatus("번역 완료");
         } else {
@@ -443,6 +589,7 @@
           meSub.textContent = clean;
           meSub.classList.remove("hidden");
           meActions.classList.remove("hidden");
+          addHistory("partner", clean, translated, sl, tl);
           setStatus("상대방 말 번역 완료 — 이제 아래 버튼으로 답하세요");
         }
       } catch (err) {
@@ -450,9 +597,19 @@
       }
     }
 
-    function stopListening() {
+    let silenceTimer = null;
+
+    function stopListening(abortOnly = false) {
+      if (silenceTimer) {
+        clearTimeout(silenceTimer);
+        silenceTimer = null;
+      }
       if (activeRec) {
-        try { activeRec.stop(); } catch (e) {}
+        if (abortOnly) {
+          try { activeRec.abort(); } catch (e) {}
+        } else {
+          try { activeRec.stop(); } catch (e) {}
+        }
       }
       activeRec = null;
       activeSide = null;
@@ -470,11 +627,14 @@
       }
 
       if (activeSide === side) {
-        stopListening();
+        // 말하다가 버튼 다시 누르면 기다리지 않고 즉시 끊고 번역
+        if (activeRec) {
+          try { activeRec.stop(); } catch (e) {}
+        }
         return;
       }
       if (activeRec) {
-        stopListening();
+        stopListening(true);
       }
 
       const rec = new SpeechRec();
@@ -485,21 +645,34 @@
 
       let finalText = "";
       let interimText = "";
+      let handled = false;
+
+      const finishNow = () => {
+        if (handled) return;
+        const spoken = (finalText || interimText).trim();
+        if (!spoken) return;
+        handled = true;
+        const finishedSide = side;
+        stopListening(true);
+        handleUtterance(finishedSide, spoken);
+      };
 
       activeRec = rec;
       activeSide = side;
 
       const btn = side === "me" ? meMic : partnerMic;
       btn.classList.add("listening");
-      btn.textContent = "🔴 듣는 중... (다시 누르면 중지)";
+      btn.textContent = "🔴 듣는 중... (누르면 바로 번역)";
       setStatus(side === "me" ? "한국어로 말씀하세요..." : "상대방이 말하는 중...");
 
       rec.onresult = (event) => {
         interimText = "";
+        let gotFinal = false;
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const t = event.results[i][0].transcript;
           if (event.results[i].isFinal) {
             finalText += t + " ";
+            gotFinal = true;
           } else {
             interimText += t;
           }
@@ -514,32 +687,45 @@
             meSub.classList.remove("hidden");
           }
         }
+        if (gotFinal && finalText.trim()) {
+          finishNow();
+          return;
+        }
+        if (silenceTimer) clearTimeout(silenceTimer);
+        if (preview) {
+          silenceTimer = setTimeout(() => {
+            finishNow();
+          }, 1100);
+        }
       };
 
       rec.onerror = (event) => {
+        if (handled) return;
         if (event.error === "not-allowed") {
           setStatus("마이크 권한이 차단되어 있어요. 주소창 자물쇠 → 마이크 허용을 켜 주세요", true);
         } else if (event.error === "no-speech") {
           setStatus("목소리가 들리지 않았어요. 다시 눌러 말씀해 주세요", true);
-        } else {
+        } else if (event.error !== "aborted") {
           setStatus("음성 인식 오류: " + event.error, true);
         }
-        stopListening();
+        stopListening(true);
       };
 
       rec.onend = () => {
-        const spoken = (finalText || interimText).trim();
-        const finishedSide = side;
-        stopListening();
-        if (spoken) {
-          handleUtterance(finishedSide, spoken);
+        if (!handled) {
+          const spoken = (finalText || interimText).trim();
+          stopListening(true);
+          if (spoken) {
+            handled = true;
+            handleUtterance(side, spoken);
+          }
         }
       };
 
       try {
         rec.start();
       } catch (e) {
-        stopListening();
+        stopListening(true);
         setStatus("마이크 시작 실패 — 크롬에서 다시 열어 주세요", true);
       }
     }
