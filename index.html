@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>발리 음성 통역기</title>
+  <style>
+    :root {
+      --bg: #f6f3ec;
+      --surface: #ffffff;
+      --surface-soft: #efeae0;
+      --partner-bg: #e7f3ee;
+      --partner-border: rgba(20, 108, 83, 0.25);
+      --text: #1c2420;
+      --muted: #67706a;
+      --accent: #146c53;
+      --accent-ink: #ffffff;
+      --accent-soft: #e0f0ea;
+      --rec: #d9383a;
+      --rec-soft: #fde8e8;
+      --border: rgba(28, 36, 32, 0.12);
+      --shadow: 0 6px 20px rgba(20, 40, 32, 0.06);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121714;
+        --surface: #1b221e;
+        --surface-soft: #242d28;
+        --partner-bg: #162922;
+        --partner-border: rgba(46, 165, 129, 0.28);
+        --text: #eef3ef;
+        --muted: #98a49c;
+        --accent: #2ea581;
+        --accent-ink: #081510;
+        --accent-soft: rgba(46, 165, 129, 0.16);
+        --rec: #f05252;
+        --rec-soft: rgba(240, 82, 82, 0.18);
+        --border: rgba(238, 243, 239, 0.12);
+        --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .wrap {
+      max-width: 680px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      padding: 12px 14px calc(20px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .top-tools {
+      display: flex;
+      gap: 6px;
+    }
+    .pill {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .pill.on {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--partner-border);
+    }
+
+    .panel {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: transform 0.25s ease;
+    }
+    .panel.partner {
+      background: var(--partner-bg);
+      border-color: var(--partner-border);
+    }
+    .panel.partner.flipped {
+      transform: rotate(180deg);
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .badge {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    select {
+      appearance: none;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-size: 13.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .screen {
+      flex: 1;
+      min-height: 92px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+    }
+    .panel.me .screen {
+      background: var(--surface-soft);
+    }
+    .main-text {
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .main-text.empty {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .sub-text {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .screen-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .mini-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .mic-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .mic-btn {
+      flex: 1;
+      height: 54px;
+      border: none;
+      border-radius: 15px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .mic-btn:active { transform: scale(0.98); }
+    .mic-btn.listening {
+      background: var(--rec);
+      color: #ffffff;
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(217, 56, 58, 0.45); }
+      70% { box-shadow: 0 0 0 10px rgba(217, 56, 58, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(217, 56, 58, 0); }
+    }
+
+    .type-row {
+      display: flex;
+      gap: 6px;
+    }
+    .type-input {
+      flex: 1;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 9px 11px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+    }
+    .panel.me .type-input {
+      background: var(--surface-soft);
+    }
+    .send-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      border-radius: 11px;
+      padding: 0 13px;
+      font-size: 13.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .status-bar {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+    .status-bar.warn {
+      color: var(--rec);
+      font-weight: 600;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>🌴 발리 음성 통역</h1>
+      <div class="top-tools">
+        <button id="flipBtn" class="pill" type="button">🔄 180°</button>
+        <button id="autoSpeakBtn" class="pill on" type="button">🔊 상대쪽 자동읽기</button>
+        <button id="clearBtn" class="pill" type="button">지우기</button>
+      </div>
+    </header>
+
+    <!-- 위쪽: 상대방 -->
+    <section id="partnerPanel" class="panel partner">
+      <div class="panel-head">
+        <span class="badge">상대방 (듣고 한국어로 보기)</span>
+        <select id="partnerLang" aria-label="상대방 언어">
+          <option value="en" selected>🇺🇸 영어</option>
+          <option value="id">🇮🇩 인도네시아어</option>
+        </select>
+      </div>
+
+      <div class="screen">
+        <div id="partnerMain" class="main-text empty">내가 아래에서 말하면 상대방 언어로 여기에 크게 뜹니다</div>
+        <div id="partnerSub" class="sub-text hidden"></div>
+        <div id="partnerActions" class="screen-actions hidden">
+          <button id="partnerSpeak" class="mini-btn" type="button">🔊 다시 들려주기</button>
+        </div>
+      </div>
+
+      <div class="mic-row">
+        <button id="partnerMic" class="mic-btn" type="button">🎤 상대방 말 듣기</button>
+      </div>
+
+      <div class="type-row">
+        <input id="partnerInput" class="type-input" type="text" placeholder="직접 입력해서 번역할 때...">
+        <button id="partnerSend" class="send-btn" type="button">번역</button>
+      </div>
+    </section>
+
+    <div id="statusBar" class="status-bar">버튼 누르고 말하면 멈출 때 자동 번역됩니다</div>
+
+    <!-- 아래쪽: 나 -->
+    <section id="mePanel" class="panel me">
+      <div class="panel-head">
+        <span class="badge">나 (결과 보고 한국어로 말하기)</span>
+        <select id="meLang" aria-label="내 언어">
+          <option value="ko" selected>🇰🇷 한국어</option>
+          <option value="en">🇺🇸 영어</option>
+        </select>
+      </div>
+
+      <div class="screen">
+        <div id="meMain" class="main-text empty">상대방 말을 들으면 한국어 번역이 여기에 뜹니다</div>
+        <div id="meSub" class="sub-text hidden"></div>
+        <div id="meActions" class="screen-actions hidden">
+          <button id="meSpeak" class="mini-btn" type="button">🔊 한국어로 듣기</button>
+        </div>
+      </div>
+
+      <div class="mic-row">
+        <button id="meMic" class="mic-btn" type="button">🎤 내가 말하기</button>
+      </div>
+
+      <div class="type-row">
+        <input id="meInput" class="type-input" type="text" placeholder="직접 입력해서 번역할 때...">
+        <button id="meSend" class="send-btn" type="button">번역</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const SPEECH_LANG = { ko: "ko-KR", en: "en-US", id: "id-ID" };
+
+    const partnerPanel = document.getElementById("partnerPanel");
+    const partnerLang = document.getElementById("partnerLang");
+    const partnerMain = document.getElementById("partnerMain");
+    const partnerSub = document.getElementById("partnerSub");
+    const partnerActions = document.getElementById("partnerActions");
+    const partnerSpeak = document.getElementById("partnerSpeak");
+    const partnerMic = document.getElementById("partnerMic");
+    const partnerInput = document.getElementById("partnerInput");
+    const partnerSend = document.getElementById("partnerSend");
+
+    const meLang = document.getElementById("meLang");
+    const meMain = document.getElementById("meMain");
+    const meSub = document.getElementById("meSub");
+    const meActions = document.getElementById("meActions");
+    const meSpeak = document.getElementById("meSpeak");
+    const meMic = document.getElementById("meMic");
+    const meInput = document.getElementById("meInput");
+    const meSend = document.getElementById("meSend");
+
+    const flipBtn = document.getElementById("flipBtn");
+    const autoSpeakBtn = document.getElementById("autoSpeakBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const statusBar = document.getElementById("statusBar");
+
+    let isFlipped = false;
+    let autoSpeakPartner = true;
+    let partnerLast = { text: "", lang: "en" };
+    let meLast = { text: "", lang: "ko" };
+    let activeRec = null;
+    let activeSide = null;
+
+    function setStatus(msg, isWarn = false) {
+      statusBar.textContent = msg;
+      statusBar.classList.toggle("warn", isWarn);
+    }
+
+    flipBtn.addEventListener("click", () => {
+      isFlipped = !isFlipped;
+      partnerPanel.classList.toggle("flipped", isFlipped);
+      flipBtn.classList.toggle("on", isFlipped);
+    });
+
+    autoSpeakBtn.addEventListener("click", () => {
+      autoSpeakPartner = !autoSpeakPartner;
+      autoSpeakBtn.classList.toggle("on", autoSpeakPartner);
+      autoSpeakBtn.textContent = autoSpeakPartner ? "🔊 상대쪽 자동읽기" : "🔇 자동읽기 꺼짐";
+    });
+
+    clearBtn.addEventListener("click", () => {
+      partnerMain.textContent = "내가 아래에서 말하면 상대방 언어로 여기에 크게 뜹니다";
+      partnerMain.classList.add("empty");
+      partnerSub.classList.add("hidden");
+      partnerActions.classList.add("hidden");
+      partnerInput.value = "";
+      meMain.textContent = "상대방 말을 들으면 한국어 번역이 여기에 뜹니다";
+      meMain.classList.add("empty");
+      meSub.classList.add("hidden");
+      meActions.classList.add("hidden");
+      meInput.value = "";
+      setStatus("화면을 비웠습니다");
+    });
+
+    function speakText(text, lang) {
+      if (!("speechSynthesis" in window) || !text) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = SPEECH_LANG[lang] || "en-US";
+        u.rate = 0.94;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    async function translate(text, sl, tl) {
+      if (sl === tl) return text;
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(sl + "|" + tl)}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("번역 서버 응답 오류");
+      const data = await res.json();
+      if (data && data.responseStatus && Number(data.responseStatus) !== 200) {
+        throw new Error("무료 번역 한도를 초과했어요. 잠시 후 다시 시도해 주세요.");
+      }
+      const out = (data && data.responseData && data.responseData.translatedText || "").trim();
+      if (!out) throw new Error("번역 결과가 비어 있습니다");
+      return out;
+    }
+
+    async function handleUtterance(fromWho, text) {
+      const clean = (text || "").trim();
+      if (!clean) return;
+      const isMe = fromWho === "me";
+      const sl = isMe ? meLang.value : partnerLang.value;
+      const tl = isMe ? partnerLang.value : meLang.value;
+
+      setStatus("번역 중...");
+      try {
+        const translated = await translate(clean, sl, tl);
+        if (isMe) {
+          partnerLast = { text: translated, lang: tl };
+          partnerMain.textContent = translated;
+          partnerMain.classList.remove("empty");
+          partnerSub.textContent = clean;
+          partnerSub.classList.remove("hidden");
+          partnerActions.classList.remove("hidden");
+          if (autoSpeakPartner) speakText(translated, tl);
+          setStatus("번역 완료");
+        } else {
+          meLast = { text: translated, lang: tl };
+          meMain.textContent = translated;
+          meMain.classList.remove("empty");
+          meSub.textContent = clean;
+          meSub.classList.remove("hidden");
+          meActions.classList.remove("hidden");
+          setStatus("상대방 말 번역 완료 — 이제 아래 버튼으로 답하세요");
+        }
+      } catch (err) {
+        setStatus("번역 실패: 인터넷 연결을 확인해 주세요", true);
+      }
+    }
+
+    function stopListening() {
+      if (activeRec) {
+        try { activeRec.stop(); } catch (e) {}
+      }
+      activeRec = null;
+      activeSide = null;
+      partnerMic.classList.remove("listening");
+      partnerMic.textContent = "🎤 상대방 말 듣기";
+      meMic.classList.remove("listening");
+      meMic.textContent = "🎤 내가 말하기";
+    }
+
+    function startListening(side) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        setStatus("이 브라우저에서는 음성 인식이 지원되지 않아 크롬으로 열어 주세요", true);
+        return;
+      }
+
+      if (activeSide === side) {
+        stopListening();
+        return;
+      }
+      if (activeRec) {
+        stopListening();
+      }
+
+      const rec = new SpeechRec();
+      const lang = side === "me" ? meLang.value : partnerLang.value;
+      rec.lang = SPEECH_LANG[lang] || "en-US";
+      rec.interimResults = true;
+      rec.continuous = false;
+
+      let finalText = "";
+      let interimText = "";
+
+      activeRec = rec;
+      activeSide = side;
+
+      const btn = side === "me" ? meMic : partnerMic;
+      btn.classList.add("listening");
+      btn.textContent = "🔴 듣는 중... (다시 누르면 중지)";
+      setStatus(side === "me" ? "한국어로 말씀하세요..." : "상대방이 말하는 중...");
+
+      rec.onresult = (event) => {
+        interimText = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalText += t + " ";
+          } else {
+            interimText += t;
+          }
+        }
+        const preview = (finalText + interimText).trim();
+        if (preview) {
+          if (side === "me") {
+            partnerSub.textContent = "듣는 중: " + preview;
+            partnerSub.classList.remove("hidden");
+          } else {
+            meSub.textContent = "듣는 중: " + preview;
+            meSub.classList.remove("hidden");
+          }
+        }
+      };
+
+      rec.onerror = (event) => {
+        if (event.error === "not-allowed") {
+          setStatus("마이크 권한이 차단되어 있어요. 주소창 자물쇠 → 마이크 허용을 켜 주세요", true);
+        } else if (event.error === "no-speech") {
+          setStatus("목소리가 들리지 않았어요. 다시 눌러 말씀해 주세요", true);
+        } else {
+          setStatus("음성 인식 오류: " + event.error, true);
+        }
+        stopListening();
+      };
+
+      rec.onend = () => {
+        const spoken = (finalText || interimText).trim();
+        const finishedSide = side;
+        stopListening();
+        if (spoken) {
+          handleUtterance(finishedSide, spoken);
+        }
+      };
+
+      try {
+        rec.start();
+      } catch (e) {
+        stopListening();
+        setStatus("마이크 시작 실패 — 크롬에서 다시 열어 주세요", true);
+      }
+    }
+
+    partnerMic.addEventListener("click", () => startListening("partner"));
+    meMic.addEventListener("click", () => startListening("me"));
+    partnerSpeak.addEventListener("click", () => speakText(partnerLast.text, partnerLast.lang));
+    meSpeak.addEventListener("click", () => speakText(meLast.text, meLast.lang));
+
+    partnerSend.addEventListener("click", () => {
+      const v = partnerInput.value;
+      partnerInput.value = "";
+      handleUtterance("partner", v);
+    });
+    meSend.addEventListener("click", () => {
+      const v = meInput.value;
+      meInput.value = "";
+      handleUtterance("me", v);
+    });
+    partnerInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); partnerSend.click(); }
+    });
+    meInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); meSend.click(); }
+    });
+  </script>
+</body>
+</html>
